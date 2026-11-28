@@ -1,0 +1,67 @@
+import { describe, expect, it } from "vitest";
+import {
+  BlockchainIQClient,
+  BlockchainIQError,
+  PaymentRequiredError,
+  decodePaymentRequired,
+} from "../src/client.js";
+
+const offer = {
+  accepts: [{ amount: "10000", network: "eip155:8453", asset: "USDC", payTo: "0xpayee" }],
+};
+const encodedOffer = Buffer.from(JSON.stringify(offer)).toString("base64url");
+
+function response(status: number, body: unknown, headers: HeadersInit = {}): Response {
+  return new Response(JSON.stringify(body), { status, headers });
+}
+
+describe("decodePaymentRequired", () => {
+  it("decodes an unpadded base64url PAYMENT-REQUIRED header", () => {
+    expect(decodePaymentRequired(encodedOffer)).toEqual(offer);
+  });
+});
+
+describe("BlockchainIQClient paid calls", () => {
+  it("refuses an offer over maxUsd before creating a payment fetch", async () => {
+    let paymentFactoryCalls = 0;
+    const client = new BlockchainIQClient({
+      maxUsd: 0.005,
+      fetchImpl: async () => response(402, { error: "payment required" }, { "payment-required": encodedOffer }),
+      createPaidFetch: () => {
+        paymentFactoryCalls += 1;
+        return async () => response(200, { data: {} });
+      },
+    });
+
+    await expect(client.brief()).rejects.toBeInstanceOf(PaymentRequiredError);
+    expect(paymentFactoryCalls).toBe(0);
+  });
+
+  it("does not create a payment fetch when the plain request is an error", async () => {
+    let paymentFactoryCalls = 0;
+    const client = new BlockchainIQClient({
+      fetchImpl: async () => response(404, { error: "not found" }),
+      createPaidFetch: () => {
+        paymentFactoryCalls += 1;
+        return async () => response(200, { data: {} });
+      },
+    });
+
+    await expect(client.brief()).rejects.toBeInstanceOf(BlockchainIQError);
+    expect(paymentFactoryCalls).toBe(0);
+  });
+
+  it("returns decoded settlement proof after a successful paid retry", async () => {
+    const payment = { payer: "0xpayer", network: "eip155:8453", txHash: "0xtx" };
+    const client = new BlockchainIQClient({
+      privateKey: "0x" + "1".repeat(64),
+      fetchImpl: async () => response(402, {}, { "payment-required": encodedOffer }),
+      createPaidFetch: () => async () => response(200, { data: { headline: "ok" } }, {
+        "payment-response": Buffer.from(JSON.stringify(payment)).toString("base64url"),
+      }),
+      decodePaymentResponse: (header) => JSON.parse(Buffer.from(header, "base64url").toString("utf8")),
+    });
+
+    await expect(client.brief()).resolves.toEqual({ data: { headline: "ok" }, payment });
+  });
+});

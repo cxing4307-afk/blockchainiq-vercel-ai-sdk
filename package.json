@@ -1,0 +1,29 @@
+{
+  "name": "blockchainiq-vercel-ai-sdk",
+  "version": "1.0.0",
+  "description": "Blockchain IQ x402 tools for the Vercel AI SDK",
+  "license": "MIT",
+  "type": "module",
+  "exports": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "files": ["dist", "README.md", "LICENSE"],
+  "engines": { "node": ">=20" },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "test": "vitest run",
+    "smoke:catalog": "tsx scripts/catalog-smoke.ts"
+  },
+  "dependencies": {
+    "@x402/evm": "2.30.0",
+    "@x402/fetch": "2.30.0",
+    "ai": "6.0.0",
+    "viem": "2.57.17",
+    "zod": "4.6.6"
+  },
+  "devDependencies": {
+    "@types/node": "24.10.1",
+    "tsx": "4.20.6",
+    "typescript": "5.9.3",
+    "vitest": "4.0.8"
+  }
+}
