@@ -46,9 +46,11 @@ Before installation, GitHub Advisory Database searches were performed for
 applicable to these pinned package use paths was found. Search results for the
 AI SDK concerned separate harness/tooling issues, not this library API.
 
-## Unresolved items
+## Live settlement verification
 
-- No paid endpoint was called, by design. Leo must perform the documented
-  single `$0.01` brief call with a funded Base wallet to verify live settlement.
-- `npm run smoke:catalog` is intentionally left as the permitted live free
-  endpoint check; it requires outbound access when run.
+- On 2026-11-28, one documented `$0.01` brief call was run with the funded
+  experiment Base wallet and settled successfully. Proof is saved in
+  `proof/proof-of-payment.json` (Base, `eip155:8453`, transaction
+  `0x10765f92b824ebcf8881a3801e504a9fa5742629f088c6ef1db9f5699cc8ba16`).
+- `npm run smoke:catalog` remains the permitted live free endpoint check; it
+  requires outbound access when run.
