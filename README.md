@@ -14,7 +14,7 @@ the server returns HTTP 402 and its quoted USDC amount is within `maxUsd`
 the payment path. Successful paid calls include the decoded `PAYMENT-RESPONSE`
 settlement proof.
 
-## Install from a clean clone
+## 2-minute quickstart
 
 Requires Node.js 20 or newer.
 
@@ -26,13 +26,17 @@ npm test
 npm run build
 ```
 
-Try the free endpoint (no key, no payment):
+Run the free catalog tool (it makes one ordinary network GET, with no key or
+payment):
 
 ```bash
 npm run smoke:catalog
 ```
 
-## Make one paid call
+Run the paid brief and event-risk tools only if you intend to make those calls.
+Both commands begin with an ordinary GET; payment is possible only after a 402
+quote within your cap. They require a funded Base wallet with USDC and a key in
+your shell or secret manager:
 
 Use a Base wallet that holds enough USDC, and set its key only in the shell or
 your secret manager. `AGENT_PRIVATE_KEY` must be an `0x`-prefixed 64-hex private
@@ -43,16 +47,26 @@ file that could be committed.
 export AGENT_PRIVATE_KEY='<your 0x-prefixed 64-hex Base wallet private key>'
 ```
 
-Then run this one-call script. It may spend **$0.01 USDC** if the service
-quotes that amount, so run it deliberately:
-
 ```bash
 node --input-type=module -e "import('./dist/index.js').then(async ({ BlockchainIQClient }) => console.log(await new BlockchainIQClient().brief()))"
+node --input-type=module -e "import('./dist/index.js').then(async ({ BlockchainIQClient }) => console.log(await new BlockchainIQClient().eventRisk(7)))"
 ```
 
-`eventRisk(7)` similarly makes one paid call (normally $0.05). To lower the
-limit, construct the client yourself; offers above the cap are refused before
-any payment-enabled fetch is created:
+## Architecture and limits
+
+Every request starts as a plain `fetch`. Only HTTP 402 can create the
+payment-enabled fetch, and only after its `PAYMENT-REQUIRED` USDC quote is at
+or below `maxUsd` (default: `$0.60` per call). A 404, 500, or any other
+pre-payment error never enters the payment path. Successful paid responses
+include a decoded `PAYMENT-RESPONSE` settlement proof; malformed settlement
+headers are returned as decode diagnostics rather than hiding the response.
+
+The existing live-settlement record is [proof/proof-of-payment.json](proof/proof-of-payment.json).
+
+## Set a lower payment cap
+
+To lower the limit, construct the client yourself; offers above the cap are
+refused before any payment-enabled fetch is created:
 
 ```ts
 import { createBlockchainIQTools, BlockchainIQClient } from "blockchainiq-vercel-ai-sdk";
@@ -102,5 +116,6 @@ npm run build
 ```
 
 The test suite is fully local and uses no key or paid endpoint. It covers
-base64url 402 parsing, maximum-price refusal before payment construction,
-non-402 error handling, and settlement-header decoding.
+valid and malformed base64url 402 parsing, cap boundaries, 404/500 handling
+before payment construction, and successful or failed settlement-header
+decoding.

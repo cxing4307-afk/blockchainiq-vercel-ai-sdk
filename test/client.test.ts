@@ -19,6 +19,10 @@ describe("decodePaymentRequired", () => {
   it("decodes an unpadded base64url PAYMENT-REQUIRED header", () => {
     expect(decodePaymentRequired(encodedOffer)).toEqual(offer);
   });
+
+  it("rejects a malformed PAYMENT-REQUIRED header", () => {
+    expect(() => decodePaymentRequired("not-a-payment-offer")).toThrow(BlockchainIQError);
+  });
 });
 
 describe("BlockchainIQClient paid calls", () => {
@@ -37,10 +41,26 @@ describe("BlockchainIQClient paid calls", () => {
     expect(paymentFactoryCalls).toBe(0);
   });
 
-  it("does not create a payment fetch when the plain request is an error", async () => {
+  it("allows an offer exactly equal to maxUsd", async () => {
     let paymentFactoryCalls = 0;
     const client = new BlockchainIQClient({
-      fetchImpl: async () => response(404, { error: "not found" }),
+      maxUsd: 0.01,
+      privateKey: "0x" + "1".repeat(64),
+      fetchImpl: async () => response(402, { error: "payment required" }, { "payment-required": encodedOffer }),
+      createPaidFetch: () => {
+        paymentFactoryCalls += 1;
+        return async () => response(200, { data: { headline: "ok" } });
+      },
+    });
+
+    await expect(client.brief()).resolves.toEqual({ data: { headline: "ok" }, payment: null });
+    expect(paymentFactoryCalls).toBe(1);
+  });
+
+  it.each([404, 500])("does not create a payment fetch when the plain request returns %i", async (status) => {
+    let paymentFactoryCalls = 0;
+    const client = new BlockchainIQClient({
+      fetchImpl: async () => response(status, { error: "request failed" }),
       createPaidFetch: () => {
         paymentFactoryCalls += 1;
         return async () => response(200, { data: {} });
@@ -63,5 +83,24 @@ describe("BlockchainIQClient paid calls", () => {
     });
 
     await expect(client.brief()).resolves.toEqual({ data: { headline: "ok" }, payment });
+  });
+
+  it("returns decode diagnostics when PAYMENT-RESPONSE cannot be decoded", async () => {
+    const client = new BlockchainIQClient({
+      privateKey: "0x" + "1".repeat(64),
+      fetchImpl: async () => response(402, {}, { "payment-required": encodedOffer }),
+      createPaidFetch: () => async () => response(200, { data: { headline: "ok" } }, {
+        "payment-response": "malformed-payment-response",
+      }),
+      decodePaymentResponse: () => { throw new Error("invalid settlement header"); },
+    });
+
+    await expect(client.brief()).resolves.toEqual({
+      data: { headline: "ok" },
+      payment: {
+        decodeError: "invalid settlement header",
+        raw: "malformed-payment-response",
+      },
+    });
   });
 });
